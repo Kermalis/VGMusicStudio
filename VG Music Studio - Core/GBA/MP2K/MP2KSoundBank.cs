@@ -11,7 +11,7 @@ internal class MP2KSoundBank : SoundBank
 {
     public override int Offset { get; set; }
     public int Length { get; private set; }
-    public IVoice[] Voices;
+    public WrappedVoice[] Voices;
     private static readonly Dictionary<int, SoundBank> _cache = new Dictionary<int, SoundBank>();
     public static void ClearCache() => _cache.Clear();
 
@@ -20,11 +20,11 @@ internal class MP2KSoundBank : SoundBank
         Offset = tableOffset;
         if (isSubVoiceGroup)
         {
-            Voices = new IVoice[Length = 128];
+            Voices = new WrappedVoice[Length = 128];
         }
         else
         {
-            List<IVoice> v = [];
+            List<WrappedVoice> v = [];
             int i = 0;
             while (true)
             {
@@ -42,7 +42,7 @@ internal class MP2KSoundBank : SoundBank
                 v.Add(voice);
                 Length = v.Count;
             }
-            Voices = new IVoice[Length];
+            Voices = new WrappedVoice[Length];
             Voices = [.. v];
         }
     }
@@ -52,7 +52,7 @@ internal class MP2KSoundBank : SoundBank
         get => (WrappedVoice)Voices[i];
         protected set => Voices[i] = value;
     }
-    public override IEnumerator<IVoiceInfo> GetEnumerator() => ((IEnumerable<IVoiceInfo>)Voices).GetEnumerator();
+    public override IEnumerator<IVoiceInfo> GetEnumerator() => (IEnumerator<IVoiceInfo>)Voices.GetEnumerator();
 
     public ReadOnlySpan<byte> GetKeys(int offset)
     {
@@ -133,7 +133,7 @@ internal class MP2KSoundBank : SoundBank
     }
     public override bool IsTableAddress(int voiceIndex)
     {
-        if (Voices[voiceIndex].VoiceEntry.Type is (byte)VoiceFlags.KeySplit || Voices[voiceIndex].VoiceEntry.Type is (byte)VoiceFlags.Drum)
+        if (Voices[voiceIndex].VoiceEntry.Type is (byte)VoiceType.KeySplit || Voices[voiceIndex].VoiceEntry.Type is (byte)VoiceType.Drum)
         {
             return true;
         }
@@ -146,11 +146,11 @@ internal class MP2KSoundBank : SoundBank
     {
         switch (Voices[voiceIndex].VoiceEntry.Type)
         {
-            case (byte)VoiceFlags.Drum:
+            case (byte)VoiceType.Drum:
                 {
                     return false;
                 }
-            case (byte)VoiceFlags.KeySplit:
+            case (byte)VoiceType.KeySplit:
                 {
                     return false;
                 }
@@ -162,9 +162,9 @@ internal class MP2KSoundBank : SoundBank
     }
     public override bool IsValidVoiceAddress(int voiceIndex)
     {
-        var flags = (VoiceFlags)Voices[voiceIndex].VoiceEntry.Type;
+        var flags = (VoiceType)Voices[voiceIndex].VoiceEntry.Type;
         var type = (VoiceType)(Voices[voiceIndex].VoiceEntry.Type & 0x7);
-        return type == VoiceType.PCM8 || type == VoiceType.PCM4 || flags == VoiceFlags.KeySplit || flags == VoiceFlags.Drum;
+        return type == VoiceType.PCM8 || type == VoiceType.PCM4 || flags == VoiceType.KeySplit || flags == VoiceType.Drum;
     }
     public override int GetVoiceAddress(int voiceIndex)
     {
@@ -174,7 +174,7 @@ internal class MP2KSoundBank : SoundBank
     public override bool IsValidADSR(int voiceIndex)
     {
         var flags = Voices[voiceIndex].VoiceEntry.Type;
-        return flags != (byte)VoiceFlags.KeySplit && flags != (byte)VoiceFlags.Drum && !Voices[voiceIndex].VoiceEntry.IsInvalid();
+        return flags != (byte)VoiceType.KeySplit && flags != (byte)VoiceType.Drum && !Voices[voiceIndex].VoiceEntry.IsInvalid();
     }
     public override bool IsPSGInstrument(int voiceIndex)
     {
@@ -209,7 +209,7 @@ internal class MP2KSoundBank : SoundBank
         VoiceEntry v = (VoiceEntry)sv.VoiceEntry!;
         switch (v.Type)
         {
-            case (int)VoiceFlags.KeySplit:
+            case (int)VoiceType.KeySplit:
                 {
                     fromDrum = false; // In case there is a multi within a drum
                     var keySplit = (WrappedVoice)sv;
@@ -217,7 +217,7 @@ internal class MP2KSoundBank : SoundBank
                     sv = keySplit.Table![inst];
                     goto Read;
                 }
-            case (int)VoiceFlags.Drum:
+            case (int)VoiceType.Drum:
                 {
                     fromDrum = true;
                     var drum = (WrappedVoice)sv;

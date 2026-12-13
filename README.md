@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/License-LGPLv3-blue.svg)](LICENSE.md)
 
 VG Music Studio is a cross-platform music player and visualizer for various video game sound formats, including:
-* Music Player 2000 (MP2K), the most common GBA music format used by the official MKS4AGB toolkit.
+* Music Player 2000 (MP2K), the most common GBA music format built with the official MKS4AGB toolkit.
 * AlphaDream's GBA music format.
 * Nitro SoundPlayer Sound Data (SDAT), the most common music format for Nintendo DS.
 * Digital Sound Elements (DSE), developed by Hidenori Suzuki, a less common PS1/PS2/NDS/Wii music format [found in PMD2 among others], originally used internally at Square as 'Square Digital Sound Elements' and then licensed out as 'Procyon Studio Digital Sound Elements' after moving to Procyon Studio. Currently, only the DS and Wii versions are supported.
@@ -17,6 +17,8 @@ VG Music Studio can now automatically detect MP2K sound tables and player data w
 
 If you want to talk or would like a game added to our configs, join our [Discord server][Discord]
 
+Please note that in order to run VG Music Studio, the .NET 10 Runtime needs to be installed. You can find instructions on how to do so [here](https://dotnet.microsoft.com/en-us/download).
+
 ----
 ## To Do:
 ### General
@@ -25,6 +27,12 @@ If you want to talk or would like a game added to our configs, join our [Discord
 * MIDI saving - Make errors more clear
 * Voice table viewer - Tooltips which provide a huge chunk of information
 * Help dialog that explains the commands and config for each engine
+* Add streamed audio support for sound engines that use it
+
+### Sound Engines to add
+* FAKEPJTO - An AGB sound engine made by Taiju Suzuki for use in Super Mario Advance 2-4 and The Legend of Zelda: A Link to the Past & Four Swords (in the ALttP section). This engine was first used in, and created for Super Mario World: Super Mario Advance 2. It is capable of mixing and playing simulated SNES/SFC styled PCM8 synth samples, and full PCM8 samples
+* GAX - A 3rd party AGB sound engine used in some GBA games
+* Rare - A sound engine made by Rare that we don't know the name of, which is used in every game that Rare Ltd has developed for GBA
 
 ### AlphaDream Engine
 * ADSR
@@ -37,8 +45,10 @@ If you want to talk or would like a game added to our configs, join our [Discord
 * ADSR
 * Pitch bend
 * LFO
-* Support for SMDS and WDS (for the earlier PlayStation version, used in Xenogears). The chunks in this version have no labels in them.
-* Support for SMDM and SWDM (for the earlier PlayStation 2 version, used in Xenosaga Episode I). The chunks in this version have no labels in them.
+* Add SED (Effects Data) support, which is similar to SMD, but uses extra commands not found in SMD (Music Data)
+* Add SAD (ADPCM Data) support, which is streamed audio data
+* Support for SMDS, SEDS and WDS (for the earlier PlayStation version, used in Xenogears). The chunks in this version have no labels in them.
+* Support for SMDM, SEDS and SWDM (for the earlier PlayStation 2 version, used in Xenosaga Episode I). The chunks in this version have no labels in them.
 
 ### MP2K Engine
 * Add Golden Sun 2 reverb effect
@@ -56,6 +66,8 @@ If you want to talk or would like a game added to our configs, join our [Discord
 
 ----
 ## Building
+In order to build, the .NET 10 SDK and Runtime must be installed, you can download it by following the instructions [here](https://dotnet.microsoft.com/en-us/download). VG Music Studio *must* also include the `libadwaita` and other dependencies that libadwaita relies on, the directions on how to do so for each OS can be found below.
+
 ### Windows
 VG Music Studio already includes the native library Nuget package for libadwaita. So that it can build and run without any issues and without needing to install MSYS2.
 
@@ -192,7 +204,7 @@ Currently, .NET has not been ported to FreeBSD or similar operating systems. As 
 * [Adwaita](https://gitlab.gnome.org/GNOME/libadwaita)
 * [Gir.Core](https://github.com/gircore/gir.core)
 
-### Old Legacy GUI (Windows only)
+### Old Legacy GUI (Windows only) - **Deprecated!**:
 * [NAudio](https://github.com/naudio/NAudio)
 * [ObjectListView](http://objectlistview.sourceforge.net)
 

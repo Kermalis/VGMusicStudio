@@ -26,11 +26,12 @@ internal sealed class MP2KTrack
 	public bool Stopped;
 	public long ROMOffset;
 	public int EventPosition;
-	public long[][] CallStack = new long[2][];
+	public long[] CallStack = new long[3];
 	public byte CallStackDepth;
 	public bool RepeatActivated = false;
 	public byte RepeatTimes;
-	public ICommand RunCmd = null!;
+	public byte RunCmd;
+	public ICommand RunEventCmd = null!;
 	public byte PrevNote;
 	public byte PrevVelocity;
 	public byte PrevDuration;
@@ -96,8 +97,6 @@ internal sealed class MP2KTrack
 		Index = i;
 		_startOffset = startOffset;
 		Buffer = new float[samplesPerBuffer * 2];
-		CallStack[0] = new long[3];
-		CallStack[1] = new long[3];
 	}
 	public void Init()
 	{

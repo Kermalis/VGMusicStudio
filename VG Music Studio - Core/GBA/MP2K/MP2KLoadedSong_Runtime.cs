@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Buffers.Binary;
-using System.Collections.Generic;
 using System.Linq;
 using Kermalis.MIDI;
 
@@ -8,7 +7,7 @@ namespace Kermalis.VGMusicStudio.Core.GBA.MP2K;
 
 internal sealed partial class MP2KLoadedSong
 {
-	private void TryPlayNote(MP2KTrack track, byte note, byte velocity, int addedDuration)
+	private void TryPlayNote(MP2KTrack track, byte note, byte velocity, byte addedDuration)
 	{
 		int n = note + track.Transpose;
 		if (n < 0)
@@ -25,14 +24,14 @@ internal sealed partial class MP2KLoadedSong
 		// Tracks do not play unless they have had a voice change event
 		if (track.Ready)
 		{
-			PlayNote(track, note, velocity, addedDuration);
+			PlayNote(_player.Config.ROM, track, note, velocity, addedDuration);
 
 			track.UpdateVolume = true;
 			track.UpdatePitch = true;
 		}
 	}
 	// private void PlayNote(byte[] rom, MP2KTrack track, byte cmd)
-	private void PlayNote(MP2KTrack track, byte note, byte velocity, int addedDuration)
+	private void PlayNote(byte[] rom, MP2KTrack track, byte note, byte velocity, byte addedDuration)
 	{
 		// foreach ((byte command, byte len) in MP2KUtils.NoteLUT)
 		// {
@@ -43,60 +42,43 @@ internal sealed partial class MP2KLoadedSong
 		// 	}
 		// }
 
-		// if (rom[track.Position] < 0x80)
+		// if (rom[(int)track.ROMOffset] < 0x80)
 		// {
-		// 	track.PrevNote = rom[track.Position++];
+		// 	track.PrevNote = rom[(int)track.ROMOffset++];
 
-		// 	if (rom[track.Position] < 0x80)
+		// 	if (rom[(int)track.ROMOffset] < 0x80)
 		// 	{
-		// 		track.PrevVelocity = rom[track.Position++];
+		// 		track.PrevVelocity = rom[(int)track.ROMOffset++];
 
-		// 		if (rom[track.Position] < 0x80)
+		// 		if (rom[(int)track.ROMOffset] < 0x80)
 		// 		{
-		// 			track.PrevLength += rom[track.Position++];
+		// 			track.PrevLength += rom[(int)track.ROMOffset++];
 		// 		}
 		// 	}
 		// }
 		bool fromDrum = false;
-		// int offset = _soundBankOffset + (track.Voice * 12);
-		IVoice[] voices = Voicegroup.Voices;
-		IVoice[] sub;
-		WrappedVoice wv = (WrappedVoice)voices[track.Voice];
+		int offset = _voicegroupOffset + (track.Voice * 12);
 		byte rootNote;
 		sbyte rythmPan = 0;
 		while (true)
 		{
-			// var v = new VoiceEntry(rom.AsSpan(offset));
-			var v = wv.VoiceEntry;
-			if (v.Type == (int)VoiceFlags.KeySplit)
+			var v = new VoiceEntry(rom.AsSpan(offset));
+			if (v.Type == (int)VoiceType.KeySplit)
 			{
 				fromDrum = false; // In case there is a multi within a drum
-								  // byte inst = rom[v.Int8 - GBAUtils.CARTRIDGE_OFFSET + note];
-				sub = wv.Table!.Voices;
-				int inst = wv.Keys![note];
-				// offset = v.Int4 - GBAUtils.CARTRIDGE_OFFSET + (inst * 12);
-				wv = (WrappedVoice)sub[inst];
+				byte inst = rom[v.Int8 - GBAUtils.CARTRIDGE_OFFSET + note];
+				offset = v.Int4 - GBAUtils.CARTRIDGE_OFFSET + (inst * 12);
 				rootNote = track.PrevNote;
-				if (wv.VoiceEntry.Type is (int)VoiceFlags.KeySplit or (int)VoiceFlags.Drum)
-				{
-					break;
-				}
 			}
-			else if (v.Type == (int)VoiceFlags.Drum)
+			else if (v.Type == (int)VoiceType.Drum)
 			{
 				fromDrum = true;
-				// offset = v.Int4 - GBAUtils.CARTRIDGE_OFFSET + (note * 12);
-				sub = wv.Table!.Voices;
-				wv = (WrappedVoice)sub[note];
+				offset = v.Int4 - GBAUtils.CARTRIDGE_OFFSET + (note * 12);
 				if ((v.PanSweep & 0x80) != 0)
 				{
 					rythmPan = (sbyte)((v.PanSweep - 0xC0) * 2);
 				}
 				rootNote = v.RootNote;
-				if (wv.VoiceEntry.Type is (int)VoiceFlags.KeySplit or (int)VoiceFlags.Drum)
-				{
-					break;
-				}
 			}
 			else
 			{
@@ -109,8 +91,7 @@ internal sealed partial class MP2KLoadedSong
 
 				var ni = new NoteInfo
 				{
-					// Duration = track.RunCmd == 0xCF ? -1 : (MP2KUtils.RestTable[track.RunCmd - 0xCF] + addedDuration),
-					Duration = addedDuration,
+					Duration = track.RunCmd == 0xCF ? -1 : (MP2KUtils.RestTable[track.RunCmd - 0xCF] + addedDuration),
 					// Duration = track.PrevLength,
 					Note = fromDrum ? v.RootNote : note,
 					OriginalNote = note,
@@ -132,11 +113,10 @@ internal sealed partial class MP2KLoadedSong
 				{
 					case VoiceType.PCM8:
 						{
-							// SampleInfo sInfo = new(rom, v.Int4 - GBAUtils.CARTRIDGE_OFFSET);
-							MP2KSample sInfo = wv.Sample!;
+							SampleInfo sInfo = new(rom, v.Int4 - GBAUtils.CARTRIDGE_OFFSET);
 
-							bool bFixed = (v.Type & (int)VoiceFlags.Fixed) != 0;
-							// bool bCompressed = _player.Config.HasPokemonCompression && ((v.Type & (int)VoiceFlags.Compressed) != 0);
+							bool bFixed = (v.Type & (int)VoiceType.Fixed) != 0;
+							// bool bCompressed = _player.Config.HasPokemonCompression && ((v.Type & (int)VoiceType.Compressed) != 0);
 							// _player.MMixer.AllocPCM8Channel(track, v.ADSR, ni,
 							// 		track.GetVolume(), track.GetPanpot(), v.PanSweep, track.GetPitch(),
 							// 		bFixed, bCompressed, v.Int4 - GBAUtils.CARTRIDGE_OFFSET);
@@ -207,7 +187,7 @@ internal sealed partial class MP2KLoadedSong
 							// _player.MMixer.AllocPSGChannel(track, v.ADSR, ni,
 							// 		track.GetVolume(), track.GetPanpot(), v.PanSweep, track.GetPitch(),
 							// 		type, v.Int4 - GBAUtils.CARTRIDGE_OFFSET);
-							MP2KPCM4Channel nChn = new(_player.MContext, _player.MMixer, track, wv.Sample!, v.ADSR, ni, _player.MContext.PlayerSoundMode.AccurateCh3Volume);
+							MP2KPCM4Channel nChn = new(_player.MContext, _player.MMixer, track, v.Int4, v.ADSR, ni, _player.MContext.PlayerSoundMode.AccurateCh3Volume);
 							if (nChn.State < EnvelopeState.Releasing && nChn.Track!.Index < track.Index)
 							{
 								return;
@@ -257,16 +237,10 @@ internal sealed partial class MP2KLoadedSong
 	}
 	public void ExecuteNext(MP2KTrack track, ref bool update)
 	{
-		List<SongEvent> events = Events[track.Index];
-		SongEvent evt = events[track.EventPosition];
-		ICommand cmd = evt.Command;
-		track.ROMOffset = evt.Offset;
-		track.ROMOffset++;
-
-		// byte[] rom = _player.Config.ROM;
-		// byte cmd = rom[track.ROMOffset++];
-		// byte cmd = rom[track.Position];
-		if ((cmd is ISequenceCommand run && run.SequenceType >= SequenceCommand.Voice) || cmd is NoteCommand) // Commands that work within running status
+		byte[] rom = _player.Config.ROM;
+		byte cmd = rom[(int)track.ROMOffset++];
+		// byte cmd = rom[(int)track.ROMOffset];
+		if (cmd >= 0xBD) // Commands that work within running status
 		{
 			track.RunCmd = cmd;
 		}
@@ -281,85 +255,76 @@ internal sealed partial class MP2KLoadedSong
 		// }
 		// else
 		// {
-		// 	track.Position++;
+		// 	track.ROMOffset++;
 		// 	if (cmd >= 0xBD) // Commands that work within running status
 		// 	{
 		// 		track.RunCmd = cmd;
 		// 	}
 		// }
 
-		// if (track.RunCmd is NoteCommand nc && cmd <= 0x7F) // Within running status
-		// {
-		// 	byte peek0 = rom[track.ROMOffset];
-		// 	byte peek1 = rom[track.ROMOffset + 1];
-		// 	byte velocity, addedDuration;
-		// 	if (peek0 > 0x7F)
-		// 	{
-		// 		velocity = track.PrevVelocity;
-		// 		addedDuration = 0;
-		// 	}
-		// 	else if (peek1 > 3)
-		// 	{
-		// 		track.ROMOffset++;
-		// 		velocity = peek0;
-		// 		addedDuration = 0;
-		// 	}
-		// 	else
-		// 	{
-		// 		track.ROMOffset += 2;
-		// 		velocity = peek0;
-		// 		addedDuration = peek1;
-		// 	}
-		// 	TryPlayNote(track, cmd, velocity, addedDuration);
-		// }
-		if (cmd is NoteCommand nc)
+		if (track.RunCmd >= 0xCF && cmd <= 0x7F) // Within running status
 		{
-			// byte peek0 = rom[track.ROMOffset];
-			// byte peek1 = rom[track.ROMOffset + 1];
-			// byte peek2 = rom[track.ROMOffset + 2];
-			// byte key, velocity, addedDuration;
-			if (nc.Note > 0x7F)
+			byte peek0 = rom[(int)track.ROMOffset];
+			byte peek1 = rom[(int)track.ROMOffset + 1];
+			byte velocity, addedDuration;
+			if (peek0 > 0x7F)
 			{
-				// key = track.PrevNote;
-				// velocity = track.PrevVelocity;
-				// addedDuration = 0;
+				velocity = track.PrevVelocity;
+				addedDuration = 0;
 			}
-			else if (nc.Velocity > 0x7F)
+			else if (peek1 > 3)
 			{
 				track.ROMOffset++;
-				// key = nc.Note;
-				// velocity = track.PrevVelocity;
-				// addedDuration = 0;
-			}
-			else if (nc.Note == 0xCF || nc.Duration > 3)
-			{
-				track.ROMOffset += 2;
-				// key = nc.Note;
-				// velocity = nc.Velocity;
-				// addedDuration = 0;
+				velocity = peek0;
+				addedDuration = 0;
 			}
 			else
 			{
-				if (nc.IsRepeated)
-				{
-					track.ROMOffset += 2;
-				}
-				else
-				{
-					track.ROMOffset += 3;
-				}
-				// key = nc.Note;
-				// velocity = nc.Velocity;
-				// addedDuration = (byte)nc.Duration;
+				track.ROMOffset += 2;
+				velocity = peek0;
+				addedDuration = peek1;
 			}
-			TryPlayNote(track, nc.Note, nc.Velocity, nc.Duration);
-			track.EventPosition++;
+			TryPlayNote(track, cmd, velocity, addedDuration);
+		}
+		else if (cmd >= 0xCF)
+		{
+			byte peek0 = rom[(int)track.ROMOffset];
+			byte peek1 = rom[(int)track.ROMOffset + 1];
+			byte peek2 = rom[(int)track.ROMOffset + 2];
+			byte key, velocity, addedDuration;
+			if (peek0 > 0x7F)
+			{
+				key = track.PrevNote;
+				velocity = track.PrevVelocity;
+				addedDuration = 0;
+			}
+			else if (peek1 > 0x7F)
+			{
+				track.ROMOffset++;
+				key = peek0;
+				velocity = track.PrevVelocity;
+				addedDuration = 0;
+			}
+			else if (cmd == 0xCF || peek2 > 3)
+			{
+				track.ROMOffset += 2;
+				key = peek0;
+				velocity = peek1;
+				addedDuration = 0;
+			}
+			else
+			{
+				track.ROMOffset += 3;
+				key = peek0;
+				velocity = peek1;
+				addedDuration = peek2;
+			}
+			TryPlayNote(track, key, velocity, addedDuration);
 			// PlayNote(rom, track, cmd);
 		}
-		else if (cmd is RestCommand rc)
+		else if (cmd >= 0x80 && cmd <= 0xB0)
 		{
-			track.Rest = rc.Rest;
-			track.EventPosition++;
+			track.Rest = MP2KUtils.RestTable[cmd - 0x80];
 			// foreach ((byte command, byte len) in MP2KUtils.DelayLUT)
 			// {
 			// 	if (cmd == command)
@@ -368,17 +333,14 @@ internal sealed partial class MP2KLoadedSong
 			// 	}
 			// }
 		}
-		// else if (track.RunCmd is IRunCommand && cmd <= 0x7F)
-		// {
-		// 	ExecuteCommand(track, (IRunCommand)cmd, ref update);
-		// }
-		else if (cmd is ISequenceCommand irc && irc.SequenceType > (SequenceCommand)0xB0 && irc.SequenceType < (SequenceCommand)0xCF)
+		else if (track.RunCmd < 0xCF && cmd <= 0x7F)
 		{
-			ExecuteCommand(track, irc, ref update);
+			ExecuteCommand(rom, track, cmd, ref update);
 		}
-
-		evt = events[track.EventPosition];
-		track.ROMOffset = evt.Offset;
+		else if (cmd > 0xB0 && cmd < 0xCF)
+		{
+			ExecuteCommand(rom, track, cmd, ref update);
+		}
 
 		if (!track.Ready)
 		{
@@ -435,248 +397,195 @@ internal sealed partial class MP2KLoadedSong
 		track.UpdatePitch = false;
 	}
 
-	private void ExecuteCommand(MP2KTrack track, ISequenceCommand cmd, ref bool update)
+	private void ExecuteCommand(byte[] rom, MP2KTrack track, byte cmd, ref bool update)
 	{
-		// bool isRunning = track.RunCmd < 0xCF && cmd <= 0x7F;
-		// SequenceCommand cmdType = isRunning ? (SequenceCommand)track.RunCmd : (SequenceCommand)cmd;
-		switch (cmd)
+		bool isRunning = track.RunCmd < 0xCF && cmd <= 0x7F;
+		SequenceCommand cmdType = isRunning ? (SequenceCommand)track.RunCmd : (SequenceCommand)cmd;
+		switch (cmdType)
 		{
-			case FinishCommand f:
+			case SequenceCommand.Fine:
 				{
 					FineCommand(track);
 					break;
 				}
-			case JumpCommand j:
+			case SequenceCommand.Goto:
 				{
-					track.ROMOffset = j.Pointer.Offset;
-					track.EventPosition = j.Pointer.Index;
+					track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom.AsSpan((int)track.ROMOffset, 4));
 					break;
 				}
-			case CallCommand c:
+			case SequenceCommand.Pattern:
 				{
 					if (track.CallStackDepth >= track.CallStack.Length)
 					{
 						FineCommand(track);
 						break;
 					}
-					track.CallStack[0][track.CallStackDepth] = track.ROMOffset + 4;
-					track.CallStack[1][track.CallStackDepth++] = track.EventPosition + 1;
-					track.ROMOffset = c.Pointer.Offset;
-					track.EventPosition = c.Pointer.Index;
+					track.CallStack[track.CallStackDepth++] = track.ROMOffset + 4;
+					track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom.AsSpan((int)track.ROMOffset, 4));
 					break;
 				}
-			case ReturnCommand:
+			case SequenceCommand.PatternEnd:
 				{
 					if (track.CallStackDepth is 0)
 					{
-						track.EventPosition++;
 						break;
 					}
 
-					track.ROMOffset = track.CallStack[0][--track.CallStackDepth];
-					track.EventPosition = (int)track.CallStack[1][track.CallStackDepth];
+					track.ROMOffset = track.CallStack[--track.CallStackDepth];
 					break;
 				}
-			case RepeatCommand r:
+			case SequenceCommand.Repeat:
 				{
-					// byte count = rom[track.ROMOffset++];
-					track.ROMOffset++;
-					if (r.Times is 0)
+					byte count = rom[(int)track.ROMOffset++];
+					if (count is 0)
 					{
 						FineCommand(track);
 					}
-					if (++track.RepeatTimes < r.Times)
+					if (++track.RepeatTimes < count)
 					{
-						track.ROMOffset = r.Pointer.Offset;
-						track.EventPosition = r.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom.AsSpan((int)track.ROMOffset, 4));
 					}
 					else
 					{
 						track.RepeatTimes = 0;
 						track.ROMOffset += 4;
-						track.EventPosition++;
 					}
 					break;
 				}
-			case MemoryAccessCommand ma:
+			case SequenceCommand.MemoryAccess:
 				{
-					MemoryAccessCommand(track, ma);
+					MemoryAccessCommand(track);
 					break;
 				}
-			case PriorityCommand p:
+			case SequenceCommand.Priority:
 				{
-					track.Priority = p.Priority;
-					track.ROMOffset++;
-					track.EventPosition++;
+					track.Priority = rom[(int)track.ROMOffset++];
 					break;
 				}
-			case TempoCommand t:
+			case SequenceCommand.Tempo:
 				{
-					_player.Tempo = t.Tempo;
-					track.ROMOffset++;
-					track.EventPosition++;
+					_player.Tempo = (ushort)(rom[(int)track.ROMOffset++] * 2);
 					break;
 				}
-			case TransposeCommand k:
+			case SequenceCommand.KeyShift:
 				{
-					track.Transpose = k.Transpose;
-					track.ROMOffset++;
-					track.EventPosition++;
+					track.Transpose = (sbyte)rom[(int)track.ROMOffset++];
 					break;
 				}
 			// Commands that work within running status:
-			case VoiceCommand voi:
+			case SequenceCommand.Voice:
 				{
-					if (voi.IsRepeated)
+					if (isRunning)
 					{
-						track.Voice = voi.Voice;
+						track.Voice = cmd;
 					}
 					else
 					{
-						track.ROMOffset++;
-						track.Voice = voi.Voice;
+						track.Voice = rom[(int)track.ROMOffset++];
 						track.Ready = true; // To indicate that it's ready to be used in running status
 					}
-					track.EventPosition++;
 					break;
 				}
-			case VolumeCommand vol:
+			case SequenceCommand.Volume:
 				{
-					track.Volume = vol.Volume;
-					if (!vol.IsRepeated)
-					{
-						track.ROMOffset++;
-					}
+					track.Volume = isRunning ? cmd : rom[(int)track.ROMOffset++];
 					track.UpdateVolume = true;
 					update = true;
-					track.EventPosition++;
 					break;
 				}
-			case PanpotCommand pan:
+			case SequenceCommand.Panpot:
 				{
-					track.Panpot = pan.Panpot;
-					if (!pan.IsRepeated)
-					{
-						track.ROMOffset++;
-					}
+					track.Panpot = (sbyte)((isRunning ? cmd : rom[(int)track.ROMOffset++]) - 0x40);
 					track.UpdateVolume = true;
 					update = true;
-					track.EventPosition++;
 					break;
 				}
-			case PitchBendCommand bend:
+			case SequenceCommand.Bend:
 				{
-					track.PitchBend = bend.Bend;
-					if (!bend.IsRepeated)
-					{
-						track.ROMOffset++;
-					}
+					track.PitchBend = (sbyte)((isRunning ? cmd : rom[(int)track.ROMOffset++]) - 0x40);
 					track.UpdatePitch = true;
 					update = true;
-					track.EventPosition++;
 					break;
 				}
-			case PitchBendRangeCommand bendr:
+			case SequenceCommand.BendRange:
 				{
-					track.PitchBendRange = bendr.Range;
-					if (!bendr.IsRepeated)
-					{
-						track.ROMOffset++;
-					}
+					track.PitchBendRange = isRunning ? cmd : rom[(int)track.ROMOffset++];
 					track.UpdatePitch = true;
 					update = true;
-					track.EventPosition++;
 					break;
 				}
-			case LFOSpeedCommand lfos:
+			case SequenceCommand.LFOSpeed:
 				{
-					track.LFOSpeed = lfos.Speed;
-					if (!lfos.IsRepeated)
-					{
-						track.ROMOffset++;
-					}
+					track.LFOSpeed = isRunning ? cmd : rom[(int)track.ROMOffset++];
 					if (track.LFOSpeed is 0)
 					{
 						track.ResetLFOValue();
 					}
 					track.LFODelayCount = 0;
 					update = true;
-					track.EventPosition++;
 					break;
 				}
-			case LFODelayCommand lfodl:
+			case SequenceCommand.LFODelay:
 				{
-					track.LFODelay = lfodl.Delay;
-					if (!lfodl.IsRepeated)
-					{
-						track.ROMOffset++;
-					}
+					track.LFODelay = isRunning ? cmd : rom[(int)track.ROMOffset++];
 					track.LFOPhase = 0;
 					track.LFODelayCount = 0;
 					update = true;
-					track.EventPosition++;
 					break;
 				}
-			case LFODepthCommand mod:
+			case SequenceCommand.Modulation:
 				{
-					track.LFODepth = mod.Depth;
-					if (!mod.IsRepeated)
-					{
-						track.ROMOffset++;
-					}
+					track.LFODepth = isRunning ? cmd : rom[(int)track.ROMOffset++];
 					update = true;
 					if (track.LFODepth is 0)
 					{
 						track.ResetLFOValue();
 					}
-					track.EventPosition++;
 					break;
 				}
-			case LFOTypeCommand modt:
+			case SequenceCommand.ModulationType:
 				{
-					if (!modt.IsRepeated)
-					{
-						track.ROMOffset++;
-					}
-					if (modt.Type == track.LFOType)
+					LFOType modt = (LFOType)(isRunning ? cmd : rom[(int)track.ROMOffset++]);
+					if (modt == track.LFOType)
 					{
 						return;
 					}
-					track.LFOType = modt.Type;
+					track.LFOType = modt;
 					track.UpdateVolume = true;
 					track.UpdatePitch = true;
 					update = true;
-					track.EventPosition++;
 					break;
 				}
-			case TuneCommand tune:
+			case SequenceCommand.Tune:
 				{
-					track.Tune = tune.Tune;
-					if (!tune.IsRepeated)
-					{
-						track.ROMOffset++;
-					}
+					track.Tune = (sbyte)((isRunning ? cmd : rom[(int)track.ROMOffset++]) - 0x40);
 					track.UpdatePitch = true;
 					update = true;
-					track.EventPosition++;
 					break;
 				}
-			case LibraryCommand xcmd:
+			case SequenceCommand.ExtendedCommand:
 				{
-					ExtendedCommand(track, xcmd);
-					break;
-				}
-			case EndOfTieCommand eot:
-				{
-					byte key;
-					if (eot.IsRepeated)
+					if (isRunning)
 					{
-						track.PrevNote = (byte)eot.Note;
-						key = (byte)eot.Note;
+						track.ROMOffset++; // Extended commands don't have a running status
 					}
 					else
 					{
-						key = (byte)eot.Note;
+						ExtendedCommand(track);
+					}
+					break;
+				}
+			case SequenceCommand.EndOfTie:
+				{
+					byte key;
+					if (isRunning)
+					{
+						track.PrevNote = cmd;
+						key = cmd;
+					}
+					else
+					{
+						key = rom[(int)track.ROMOffset];
 						if (key >= 0x80)
 						{
 							key = track.PrevNote;
@@ -703,7 +612,6 @@ internal sealed partial class MP2KLoadedSong
 							break;
 						}
 					}
-					track.EventPosition++;
 					break;
 				}
 			default:
@@ -732,256 +640,229 @@ internal sealed partial class MP2KLoadedSong
 		// track.ActiveVoiceTypes = VoiceConfigType.None;
 	}
 
-	internal void MemoryAccessCommand(MP2KTrack track, MemoryAccessCommand cmd)
+	internal void MemoryAccessCommand(MP2KTrack track)
 	{
-		track.ROMOffset++;
-		ref byte memory = ref _player.MContext.MemAccArea.Span[cmd.MemoryAreaAddress];
+		Span<byte> rom = MP2KEngine.MP2KInstance!.Config.ROM;
 
-		switch (cmd.Operator)
+		MemoryOperatorType opCode = (MemoryOperatorType)rom[(int)track.ROMOffset++];
+		ref byte memory = ref _player.MContext.MemAccArea.Span[rom[(int)track.ROMOffset++]];
+		byte data = rom[(int)track.ROMOffset++];
+
+		switch (opCode)
 		{
 			case MemoryOperatorType.MemSet:
 				{
-					memory = cmd.Data;
-					break;
+					memory = data;
+					return;
 				}
 			case MemoryOperatorType.MemAdd:
 				{
-					memory += cmd.Data;
-					break;
+					memory += data;
+					return;
 				}
 			case MemoryOperatorType.MemSub:
 				{
-					memory -= cmd.Data;
-					break;
+					memory -= data;
+					return;
 				}
 			case MemoryOperatorType.MemMemSet:
 				{
-					memory = _player.MContext.MemAccArea.Span[cmd.Data];
-					break;
+					memory = _player.MContext.MemAccArea.Span[data];
+					return;
 				}
 			case MemoryOperatorType.MemMemAdd:
 				{
-					memory += _player.MContext.MemAccArea.Span[cmd.Data];
-					break;
+					memory += _player.MContext.MemAccArea.Span[data];
+					return;
 				}
 			case MemoryOperatorType.MemMemSub:
 				{
-					memory -= _player.MContext.MemAccArea.Span[cmd.Data];
-					break;
+					memory -= _player.MContext.MemAccArea.Span[data];
+					return;
 				}
 			case MemoryOperatorType.MemBEq:
 				{
-					if (memory == cmd.Data)
+					if (memory == data)
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemBNEq:
 				{
-					if (memory != cmd.Data)
+					if (memory != data)
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemBHi:
 				{
-					if (memory > cmd.Data)
+					if (memory > data)
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemBHS:
 				{
-					if (memory >= cmd.Data)
+					if (memory >= data)
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemBLS:
 				{
-					if (memory <= cmd.Data)
+					if (memory <= data)
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemBLo:
 				{
-					if (memory < cmd.Data)
+					if (memory < data)
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemMemBEq:
 				{
-					if (memory == _player.MContext.MemAccArea.Span[cmd.Data])
+					if (memory == _player.MContext.MemAccArea.Span[data])
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemMemBNEq:
 				{
-					if (memory != _player.MContext.MemAccArea.Span[cmd.Data])
+					if (memory != _player.MContext.MemAccArea.Span[data])
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemMemBHi:
 				{
-					if (memory > _player.MContext.MemAccArea.Span[cmd.Data])
+					if (memory > _player.MContext.MemAccArea.Span[data])
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemMemBHS:
 				{
-					if (memory >= _player.MContext.MemAccArea.Span[cmd.Data])
+					if (memory >= _player.MContext.MemAccArea.Span[data])
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemMemBLS:
 				{
-					if (memory <= _player.MContext.MemAccArea.Span[cmd.Data])
+					if (memory <= _player.MContext.MemAccArea.Span[data])
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			case MemoryOperatorType.MemMemBLo:
 				{
-					if (memory < _player.MContext.MemAccArea.Span[cmd.Data])
+					if (memory < _player.MContext.MemAccArea.Span[data])
 					{
-						track.ROMOffset = cmd.Pointer.Offset;
-						track.EventPosition = cmd.Pointer.Index;
+						track.ROMOffset = GBAUtils.ReadOffsetData(rom, rom[(int)track.ROMOffset..]);
 						return;
 					}
 					break;
 				}
 			default:
 				{
-					break;
+					return;
 				}
 		}
 
-		track.EventPosition++;
+		track.ROMOffset += 4;
 	}
 
-	internal static void ExtendedCommand(MP2KTrack track, LibraryCommand xCmd)
+	internal static void ExtendedCommand(MP2KTrack track)
 	{
-		track.ROMOffset++;
-		switch (xCmd.LibraryCommandType)
+		Span<byte> rom = MP2KEngine.MP2KInstance!.Config.ROM;
+		ExtendedCommandType xCmdType = (ExtendedCommandType)rom[(int)track.ROMOffset++];
+
+		switch (xCmdType)
 		{
 			case ExtendedCommandType.xWAVE:
 				{
 					track.ROMOffset += 4;
-					track.EventPosition++;
 					break;
 				}
 			case ExtendedCommandType.xTYPE:
 				{
 					track.ROMOffset++;
-					track.EventPosition++;
 					break;
 				}
 			case ExtendedCommandType.xATTA:
 				{
 					track.ROMOffset++;
-					track.EventPosition++;
 					break;
 				}
 			case ExtendedCommandType.xDECA:
 				{
 					track.ROMOffset++;
-					track.EventPosition++;
 					break;
 				}
 			case ExtendedCommandType.xSUST:
 				{
 					track.ROMOffset++;
-					track.EventPosition++;
 					break;
 				}
 			case ExtendedCommandType.xRELA:
 				{
 					track.ROMOffset++;
-					track.EventPosition++;
 					break;
 				}
 			case ExtendedCommandType.xIECV:
 				{
-					if (!xCmd.IsRepeated)
-					{
-						track.PseudoEchoVolume = xCmd.Argument;
-					}
-					track.ROMOffset++;
-					track.EventPosition++;
+					track.PseudoEchoVolume = rom[(int)track.ROMOffset++];
 					break;
 				}
 			case ExtendedCommandType.xIECL:
 				{
-					if (!xCmd.IsRepeated)
-					{
-						track.PseudoEchoLength = xCmd.Argument;
-					}
-					track.ROMOffset++;
-					track.EventPosition++;
+					track.PseudoEchoLength = rom[(int)track.ROMOffset++];
 					break;
 				}
 			case ExtendedCommandType.xLENG:
 				{
 					track.ROMOffset++;
-					track.EventPosition++;
 					break;
 				}
 			case ExtendedCommandType.xSWEE:
 				{
 					track.ROMOffset++;
-					track.EventPosition++;
 					break;
 				}
 			case ExtendedCommandType.xWAIT:
 				{
-					track.Rest = xCmd.Argument;
+					track.Rest = (byte)BinaryPrimitives.ReadUInt16LittleEndian(rom[(int)track.ROMOffset..]);
 					track.ROMOffset += 2;
-					track.EventPosition++;
 					break;
 				}
 			case ExtendedCommandType.xSOFF:
 				{
 					track.ROMOffset += 4;
-					track.EventPosition++;
 					break;
 				}
 			default:
@@ -995,11 +876,11 @@ internal sealed partial class MP2KLoadedSong
 	public void UpdateInstrumentCache(byte voice, out string str)
 	{
 		byte t = _player.Config.ROM[_voicegroupOffset + (voice * 12)];
-		if (t == (byte)VoiceFlags.KeySplit)
+		if (t == (byte)VoiceType.KeySplit)
 		{
 			str = "Key Split";
 		}
-		else if (t == (byte)VoiceFlags.Drum)
+		else if (t == (byte)VoiceType.Drum)
 		{
 			str = "Drum";
 		}

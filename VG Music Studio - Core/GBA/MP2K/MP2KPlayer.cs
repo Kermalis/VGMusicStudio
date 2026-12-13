@@ -80,6 +80,10 @@ public sealed partial class MP2KPlayer : Player
     }
     private void DetermineLongestTrack()
     {
+        if (_loadedSong is null || _loadedSong.Tracks is null)
+        {
+            return;
+        }
         for (int i = 0; i < _loadedSong!.Tracks.Length; i++)
         {
             if (LoadedSong!.Events[i]!.Last().Ticks[0] == _loadedSong.MaxTicks - 1)
@@ -96,6 +100,10 @@ public sealed partial class MP2KPlayer : Player
     }
     internal override void InitEmulation()
     {
+        if (_loadedSong is null || _loadedSong.Tracks is null)
+        {
+            return;
+        }
         Tempo = 150;
         TempoStack = 0;
         _elapsedLoops = 0;
@@ -119,6 +127,10 @@ public sealed partial class MP2KPlayer : Player
     }
     protected override void OnStopped()
     {
+        if (_loadedSong is null || _loadedSong.Tracks is null)
+        {
+            return;
+        }
         MP2KTrack[] tracks = _loadedSong!.Tracks;
         for (int i = 0; i < tracks.Length; i++)
         {
@@ -129,6 +141,10 @@ public sealed partial class MP2KPlayer : Player
     protected override bool Tick(bool playing, bool recording)
     {
         MP2KLoadedSong s = _loadedSong!;
+        if (s is null || s.Tracks is null)
+        {
+            return true;
+        }
 
         bool allDone = false;
         while (!allDone && TempoStack >= 150)

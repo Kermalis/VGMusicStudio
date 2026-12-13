@@ -81,39 +81,33 @@ internal enum NoisePattern : byte
 /// <summary>
 /// These flags determines the voice type used, whenever it be either PCM8 data or a PSG format
 /// </summary>
+[Flags]
 internal enum VoiceType : byte
 {
 	/// <summary>Raw PCM8 data</summary>
-	PCM8,
-	/// <summary>PSG Square Wave Type 1</summary>
-	Square1,
-	/// <summary>PSG Square Wave Type 2</summary>
-	Square2,
+	PCM8 = 0x0,
+	/// <summary>PSG Square Wave Channel 1</summary>
+	Square1 = 0x1,
+	/// <summary>PSG Square Wave Channel 2</summary>
+	Square2 = 0x2,
 	/// <summary>PSG PCM4 Wave Data</summary>
-	PCM4,
+	PCM4 = 0x3,
 	/// <summary>PSG Noise Wave</summary>
-	Noise,
+	Noise = 0x4,
 	/// <summary>Unused</summary>
-	Invalid5,
+	Invalid5 = 0x5,
 	/// <summary>Unused</summary>
-	Invalid6,
+	Invalid6 = 0x6,
 	/// <summary>Unused</summary>
-	Invalid7,
-}
-/// <summary>
-/// These are flags that apply to the voice types
-/// </summary>
-[Flags]
-internal enum VoiceFlags : byte
-{
-	/// <summary>PCM8 only</summary>
+	Invalid7 = 0x7,
+	/// <summary>Fixed PCM8</summary>
 	Fixed = 0x08,
 	/// <summary>Only used with PSG types: Square1, Square2, PCM4, Noise</summary>
 	OffWithNoise = 0x09,
-	/// <summary>PCM8 only</summary>
+	/// <summary>Reversed PCM8</summary>
 	Reversed = 0x10,
-	/// <summary>PCM8 (Only in Pokémon main series games)</summary>
-	Compressed = 0x20,
+	/// <summary>DPCM compressed format</summary>
+	DPCM = 0x20,
 
 	// These are flags that cancel out every other bit after them if set so they should only be checked with equality
 	KeySplit = 0x40,

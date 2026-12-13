@@ -22,6 +22,7 @@ public sealed class MP2KScanner(byte[] rom)
         InitPointerCache();
 
         long findPos = SEARCH_START;
+        byte songTableIndex = 0;
 
         while (true)
         {
@@ -65,15 +66,11 @@ public sealed class MP2KScanner(byte[] rom)
                     DACConfig = (byte)((soundMode >> 20) & 0xF),
                 },
                 PlayerTableInfo = playerTableInfo,
-                SongTableInfo = new SongTableInfo()
-                {
-                    Position = songTablePos,
-                    Count = songCount,
-                    TableIndex = (byte)results.Count,
-                },
+                SongTableInfo = new SongTableInfo(songTablePos, songCount, songTableIndex),
             };
 
             results.Add(result);
+            songTableIndex++;
         }
 
         return results;

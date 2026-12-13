@@ -79,18 +79,14 @@ internal readonly struct SongHeader
     }
 }
 
-internal struct SongTableInfo
+internal struct SongTableInfo(long position, ushort count, byte tableIndex)
 {
     public const int PosAuto = 0;
     public const ushort CountAuto = 0xFFFF;
 
-    public long Position = PosAuto;
-    public ushort Count = CountAuto;
-    public int TableIndex = 0;
-
-    public SongTableInfo()
-    {
-    }
+    public long Position = position;
+    public ushort Count = count;
+    public int TableIndex = tableIndex;
 
     public readonly bool IsAuto()
     {
@@ -190,7 +186,7 @@ internal struct WrappedVoice : IVoice
                     break;
                 }
 
-            case (byte)VoiceFlags.Fixed:
+            case (byte)VoiceType.Fixed:
                 {
                     VoiceEntry = voice;
                     if (voice.Int4 - GBAUtils.CARTRIDGE_OFFSET >= 0)
@@ -206,7 +202,7 @@ internal struct WrappedVoice : IVoice
                     }
                     break;
                 }
-            case (byte)VoiceFlags.OffWithNoise:
+            case (byte)VoiceType.OffWithNoise:
                 {
                     VoiceEntry = voice;
                     Name = voice.Name;
@@ -226,12 +222,12 @@ internal struct WrappedVoice : IVoice
                 {
                     goto case (byte)VoiceType.Noise;
                 }
-            case (byte)VoiceFlags.Reversed:
-            case (byte)VoiceFlags.Compressed:
+            case (byte)VoiceType.Reversed:
+            case (byte)VoiceType.DPCM:
                 {
                     goto case (byte)VoiceType.PCM8;
                 }
-            case (byte)VoiceFlags.KeySplit:
+            case (byte)VoiceType.KeySplit:
                 {
                     VoiceEntry = voice;
                     RootNote = (sbyte)voice.RootNote;
@@ -253,7 +249,7 @@ internal struct WrappedVoice : IVoice
                     IsValidVoiceEntry = IsValidTableOffset();
                     break;
                 }
-            case (byte)VoiceFlags.Drum:
+            case (byte)VoiceType.Drum:
                 {
                     VoiceEntry = voice;
                     Name = voice.Name;
@@ -289,15 +285,15 @@ internal struct WrappedVoice : IVoice
                     return false;
                 }
 
-            case (byte)VoiceFlags.Fixed:
-            case (byte)VoiceFlags.OffWithNoise:
+            case (byte)VoiceType.Fixed:
+            case (byte)VoiceType.OffWithNoise:
             case 0xA:
             case 0xB:
             case 0xC:
-            case (byte)VoiceFlags.Reversed:
-            case (byte)VoiceFlags.Compressed:
-            case (byte)VoiceFlags.KeySplit:
-            case (byte)VoiceFlags.Drum:
+            case (byte)VoiceType.Reversed:
+            case (byte)VoiceType.DPCM:
+            case (byte)VoiceType.KeySplit:
+            case (byte)VoiceType.Drum:
                 {
                     return true;
                 }
@@ -348,11 +344,11 @@ internal struct WrappedVoice : IVoice
                     return false;
                 }
 
-            case (byte)VoiceFlags.Fixed:
+            case (byte)VoiceType.Fixed:
                 {
                     goto case (byte)VoiceType.PCM8;
                 }
-            case (byte)VoiceFlags.OffWithNoise:
+            case (byte)VoiceType.OffWithNoise:
                 {
                     goto case (byte)VoiceType.Square1;
                 }
@@ -368,8 +364,8 @@ internal struct WrappedVoice : IVoice
                 {
                     goto case (byte)VoiceType.Noise;
                 }
-            case (byte)VoiceFlags.Reversed:
-            case (byte)VoiceFlags.Compressed:
+            case (byte)VoiceType.Reversed:
+            case (byte)VoiceType.DPCM:
                 {
                     goto case (byte)VoiceType.PCM8;
                 }
@@ -402,11 +398,11 @@ internal struct VoiceEntry
         get
         {
             var name = "";
-            if (Type == (int)VoiceFlags.KeySplit)
+            if (Type == (int)VoiceType.KeySplit)
             {
                 name = "Key Split";
             }
-            else if (Type == (int)VoiceFlags.Drum)
+            else if (Type == (int)VoiceType.Drum)
             {
                 name = "Drum";
             }
@@ -451,7 +447,7 @@ internal struct VoiceEntry
     }
     public readonly bool IsPSGInstrument()
     {
-        if (Type == (int)VoiceFlags.KeySplit || Type == (int)VoiceFlags.Drum)
+        if (Type == (int)VoiceType.KeySplit || Type == (int)VoiceType.Drum)
         {
             return false;
         }
@@ -461,7 +457,7 @@ internal struct VoiceEntry
     public readonly bool IsGoldenSunPSG()
     {
         if (!MP2KEngine.MP2KInstance!.Config.HasGoldenSunSynths || (Type & 0x7) != (int)VoiceType.PCM8
-            || Type == (int)VoiceFlags.KeySplit || Type == (int)VoiceFlags.Drum)
+            || Type == (int)VoiceType.KeySplit || Type == (int)VoiceType.Drum)
         {
             return false;
         }

@@ -647,6 +647,10 @@ internal sealed partial class MP2KLoadedSong
     }
     public void SetTicks()
     {
+        if (Tracks is null)
+        {
+            return;
+        }
         MaxTicks = 0;
         bool u = false;
         for (int trackIndex = 0; trackIndex < Events.Length; trackIndex++)
@@ -694,6 +698,10 @@ internal sealed partial class MP2KLoadedSong
     }
     internal void SetCurTick(long ticks)
     {
+        if (Tracks is null)
+        {
+            return;
+        }
         bool u = false;
         while (true)
         {
